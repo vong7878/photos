@@ -3,17 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="robots" content="index, follow" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="https://vong7878.github.io/photos/" />
+
   <title>ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ | Vongvilay Saisathone | วงวิไล ใสสะทอน</title>
   <meta name="description" content="ຄັງເກັບຮູບພາບ ແລະ ຜົນງານຂອງ ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone / Saisathone Vongvilay) | วงวิไล ใสสะทอน | Thư viện ảnh Vongvilay Saisathone" />
   <meta name="keywords" content="ວົງວິໄລ ໃສສະທອນ, Vongvilay Saisathone, Saisathone Vongvilay, วงวิไล ใสสะทอน, วงวิไล, Vongvilay SSTH, Photo Gallery, ຄັງຮູບພາບ, ລະບົບຝັງຕົວ, IoT, ດານັງ" />
   <meta name="author" content="ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone)" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://vong7878.github.io/photos/" />
+  <meta property="og:title" content="ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ | Vongvilay Saisathone" />
+  <meta property="og:description" content="ຄັງເກັບຮູບພາບຂອງ ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone • วงวิไล ใสสะทอน)" />
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "ImageGallery",
     "name": "ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone)",
+    "url": "https://vong7878.github.io/photos/",
     "author": {
       "@type": "Person",
       "name": "ວົງວິໄລ ໃສສະທອນ",
@@ -209,6 +217,21 @@
       lbOpenDrive: document.getElementById("lb-open-drive")
     };
 
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function buildAltText(title, tags) {
+      const cleanTitle = String(title || "").trim();
+      const cleanTags = String(tags || "").trim();
+      return cleanTags ? `${cleanTitle} (${cleanTags})` : cleanTitle;
+    }
+
     function showToast(msg) {
       dom.toast.textContent = msg;
       dom.toast.classList.remove("hidden");
@@ -295,35 +318,42 @@
       dom.emptyState.classList.add("hidden");
 
       list.forEach((photo) => {
+        const safeId = escapeHtml(photo.id);
+        const safeUrl = escapeHtml(photo.directUrl);
+        const safeViewUrl = escapeHtml(photo.viewUrl || photo.directUrl);
+        const safeTitle = escapeHtml(photo.title);
+        const safeTags = escapeHtml(photo.tags || "");
+        const safeAlt = escapeHtml(buildAltText(photo.title, photo.tags));
+
         const card = document.createElement("div");
         card.className = "group rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col justify-between hover:border-indigo-500/50 transition shadow";
         card.innerHTML = `
           <div>
-            <div class="aspect-square bg-slate-950 overflow-hidden cursor-pointer relative" data-open-lb="${photo.id}">
+            <div class="aspect-square bg-slate-950 overflow-hidden cursor-pointer relative" data-open-lb="${safeId}">
               <img
-                src="${photo.directUrl}"
-                alt="${photo.title}"
-                title="${photo.title}"
+                src="${safeUrl}"
+                alt="${safeAlt}"
+                title="${safeTitle}"
                 loading="lazy"
                 class="w-full h-full object-cover group-hover:scale-105 transition duration-300"
               />
             </div>
             <div class="p-3.5 space-y-1">
-              <h3 class="text-sm font-semibold text-white line-clamp-2">${photo.title}</h3>
-              <p class="text-[11px] text-indigo-400 truncate">${photo.tags || ""}</p>
+              <h3 class="text-sm font-semibold text-white line-clamp-2">${safeTitle}</h3>
+              <p class="text-[11px] text-indigo-400 truncate">${safeTags}</p>
             </div>
           </div>
           <div class="px-3.5 pb-3.5 flex items-center justify-between gap-2">
             <button
               type="button"
-              data-copy-url="${photo.directUrl}"
+              data-copy-url="${safeUrl}"
               class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600 text-xs font-medium text-slate-200 hover:text-white transition"
             >
               ກັອບລິ້ງຮູບ
             </button>
             <button
               type="button"
-              data-delete-id="${photo.id}"
+              data-delete-id="${safeId}"
               class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-xs text-rose-300 hover:text-white transition"
               title="ລຶບຮູບ (Admin)"
             >
@@ -342,12 +372,12 @@
         el.addEventListener("click", () => {
           const item = allPhotos.find((p) => String(p.id) === String(el.getAttribute("data-open-lb")));
           if (!item) return;
-          dom.lbTitle.textContent = item.title;
-          dom.lbImg.src = item.directUrl;
-          dom.lbImg.alt = item.title;
+          dom.lbTitle.textContent = item.title || "";
+          dom.lbImg.src = item.directUrl || "";
+          dom.lbImg.alt = buildAltText(item.title, item.tags);
           dom.lbTags.textContent = item.tags || "";
-          dom.lbOpenDrive.href = item.viewUrl;
-          currentLbUrl = item.directUrl;
+          dom.lbOpenDrive.href = item.viewUrl || item.directUrl || "#";
+          currentLbUrl = item.directUrl || "";
           dom.lightbox.classList.remove("hidden");
           dom.lightbox.classList.add("flex");
         });
