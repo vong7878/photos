@@ -6,7 +6,7 @@
   <meta name="robots" content="index, follow" />
   <title>ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ | Vongvilay Saisathone | วงวิไล ใสสะทอน</title>
   <meta name="description" content="ຄັງເກັບຮູບພາບ ແລະ ຜົນງານຂອງ ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone / Saisathone Vongvilay) | วงวิไล ใสสะทอน | Thư viện ảnh Vongvilay Saisathone" />
-  <meta name="keywords" content="ວົງວິໄລ ໃສສະທອນ, Vongvilay Saisathone, Saisathone Vongvilay, วงวิไล ใสสะทอน, Photo Gallery, ຄັງຮູບພາບ" />
+  <meta name="keywords" content="ວົງວິໄລ ໃສສະທອນ, Vongvilay Saisathone, Saisathone Vongvilay, วงวิไล ใสสะทอน, วงวิไล, Vongvilay SSTH, Photo Gallery, ຄັງຮູບພາບ, ລະບົບຝັງຕົວ, IoT, ດານັງ" />
   <meta name="author" content="ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone)" />
 
   <script type="application/ld+json">
@@ -17,7 +17,7 @@
     "author": {
       "@type": "Person",
       "name": "ວົງວິໄລ ໃສສະທອນ",
-      "alternateName": ["Vongvilay Saisathone", "Saisathone Vongvilay", "วงวิไล ใสสะทอน"]
+      "alternateName": ["Vongvilay Saisathone", "Saisathone Vongvilay", "วงวิไล ใสสะทอน", "Vongvilay SSTH"]
     },
     "inLanguage": ["lo", "th", "vi", "en"]
   }
@@ -39,7 +39,7 @@
     <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-          <span>📸 ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ</span>
+          <span>ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ</span>
         </h1>
         <p class="text-xs text-slate-400">Vongvilay Saisathone • วงวิไล ใสสะทอน • Photo Vault</p>
       </div>
@@ -219,7 +219,24 @@
     function copyToClipboard(text) {
       navigator.clipboard.writeText(text).then(() => {
         showToast("ກັອບປີ້ລິ້ງຮູບສຳເລັດແລ້ວ!");
+      }).catch(() => {
+        showToast("ບໍ່ສາມາດກັອບປີ້ໄດ້ອັດຕະໂນມັດ");
       });
+    }
+
+    async function postToAppsScript(payloadObj) {
+      const res = await fetch(APPS_SCRIPT_URL, {
+        method: "POST",
+        mode: "cors",
+        redirect: "follow",
+        body: JSON.stringify(payloadObj)
+      });
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        throw new Error("ຜົນລັບຈາກ Apps Script ບໍ່ແມ່ນ JSON: " + text.slice(0, 120));
+      }
     }
 
     // ບີບອັດຮູບກ່ອນອັບໂຫຼດເພື່ອໃຫ້ໄວ ແລະ ປະຢັດພື້ນທີ່
@@ -254,20 +271,24 @@
     }
 
     async function fetchPhotos() {
-      if (APPS_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT")) {
+      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT")) {
         dom.loadingState.textContent = "ກະລຸນາໃສ່ APPS_SCRIPT_URL ໃນໂຄ້ດກ່ອນເລີ່ມໃຊ້ງານ";
         return;
       }
       try {
-        const res = await fetch(APPS_SCRIPT_URL);
+        const res = await fetch(APPS_SCRIPT_URL, { method: "GET", redirect: "follow" });
         const data = await res.json();
         dom.loadingState.classList.add("hidden");
         if (data.status === "success") {
           allPhotos = data.photos || [];
           renderGallery(allPhotos);
+        } else {
+          dom.loadingState.classList.remove("hidden");
+          dom.loadingState.textContent = data.message || "ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ";
         }
       } catch (err) {
-        dom.loadingState.textContent = "ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ ກະລຸນາກວດສອບ URL";
+        dom.loadingState.classList.remove("hidden");
+        dom.loadingState.textContent = "ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ ກະລຸນາກວດສອບ URL ແລະ ການ Deploy";
       }
     }
 
@@ -319,7 +340,6 @@
         dom.galleryGrid.appendChild(card);
       });
 
-      // Bind card buttons
       dom.galleryGrid.querySelectorAll("[data-copy-url]").forEach((btn) => {
         btn.addEventListener("click", () => copyToClipboard(btn.getAttribute("data-copy-url")));
       });
@@ -345,23 +365,22 @@
           if (!pass) return;
           const id = btn.getAttribute("data-delete-id");
           showToast("ກຳລັງລຶບຮູບ...");
-          const res = await fetch(APPS_SCRIPT_URL, {
-            method: "POST",
-            body: JSON.stringify({ action: "delete", id, password: pass })
-          });
-          const result = await res.json();
-          if (result.status === "success") {
-            allPhotos = allPhotos.filter((p) => String(p.id) !== String(id));
-            renderGallery(allPhotos);
-            showToast("ລຶບຮູບສຳເລັດແລ້ວ");
-          } else {
-            showToast(result.message || "ລຶບບໍ່ສຳເລັດ");
+          try {
+            const result = await postToAppsScript({ action: "delete", id, password: pass });
+            if (result.status === "success") {
+              allPhotos = allPhotos.filter((p) => String(p.id) !== String(id));
+              renderGallery(allPhotos);
+              showToast("ລຶບຮູບສຳເລັດແລ້ວ");
+            } else {
+              showToast(result.message || "ລຶບບໍ່ສຳເລັດ");
+            }
+          } catch (err) {
+            showToast("ເກີດຂໍ້ຜິດພາດຕອນລຶບຮູບ");
           }
         });
       });
     }
 
-    // Event Listeners
     dom.btnAdminToggle.addEventListener("click", () => dom.adminPanel.classList.toggle("hidden"));
     dom.btnCloseAdmin.addEventListener("click", () => dom.adminPanel.classList.add("hidden"));
 
@@ -376,6 +395,10 @@
 
     dom.uploadForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT")) {
+        showToast("ກະລຸນາໃສ່ APPS_SCRIPT_URL ກ່ອນອັບໂຫຼດ");
+        return;
+      }
       const file = dom.fileInput.files[0];
       if (!file) return;
 
@@ -388,17 +411,14 @@
 
       try {
         const compressed = await compressImage(file);
-        const res = await fetch(APPS_SCRIPT_URL, {
-          method: "POST",
-          body: JSON.stringify({
-            action: "upload",
-            password,
-            title,
-            tags,
-            ...compressed
-          })
+        const result = await postToAppsScript({
+          action: "upload",
+          password,
+          title,
+          tags,
+          ...compressed
         });
-        const result = await res.json();
+
         if (result.status === "success") {
           allPhotos.unshift(result.photo);
           renderGallery(allPhotos);
