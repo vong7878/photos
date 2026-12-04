@@ -1,109 +1,436 @@
-// === ຕັ້ງຄ່າລະບົບ ===
-const ADMIN_PASSWORD = "99922246"; // ລະຫັດຜ່ານ Admin ໃໝ່
-const FOLDER_NAME = "Vongvilay_Web_Photos"; // ຊື່ໂຟນເດີເກັບຮູບໃນ Google Drive
-const SHEET_NAME = "Photos";
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="index, follow" />
+  <title>ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ | Vongvilay Saisathone | วงวิไล ใสสะทอน</title>
+  <meta name="description" content="ຄັງເກັບຮູບພາບ ແລະ ຜົນງານຂອງ ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone / Saisathone Vongvilay) | วงวิไล ใสสะทอน | Thư viện ảnh Vongvilay Saisathone" />
+  <meta name="keywords" content="ວົງວິໄລ ໃສສະທອນ, Vongvilay Saisathone, Saisathone Vongvilay, วงวิไล ใสสะทอน, Photo Gallery, ຄັງຮູບພາບ" />
+  <meta name="author" content="ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone)" />
 
-function getOrCreateFolder() {
-  const folders = DriveApp.getFoldersByName(FOLDER_NAME);
-  if (folders.hasNext()) return folders.next();
-  const folder = DriveApp.createFolder(FOLDER_NAME);
-  folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return folder;
-}
-
-function getOrCreateSheet() {
-  const props = PropertiesService.getScriptProperties();
-  let sheetId = props.getProperty("SHEET_ID");
-  let ss;
-  if (sheetId) {
-    ss = SpreadsheetApp.openById(sheetId);
-  } else {
-    ss = SpreadsheetApp.create("Vongvilay_Photo_Database");
-    props.setProperty("SHEET_ID", ss.getId());
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "ImageGallery",
+    "name": "ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone)",
+    "author": {
+      "@type": "Person",
+      "name": "ວົງວິໄລ ໃສສະທອນ",
+      "alternateName": ["Vongvilay Saisathone", "Saisathone Vongvilay", "วงวิไล ใสสะทอน"]
+    },
+    "inLanguage": ["lo", "th", "vi", "en"]
   }
-  let sheet = ss.getSheetByName(SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
-    sheet.appendRow(["id", "fileId", "title", "tags", "directUrl", "viewUrl", "createdAt"]);
-  }
-  return sheet;
-}
+  </script>
 
-// ດຶງລາຍການຮູບທັງໝົດ (GET)
-function doGet(e) {
-  try {
-    const sheet = getOrCreateSheet();
-    const data = sheet.getDataRange().getValues();
-    const photos = [];
-    for (let i = 1; i < data.length; i++) {
-      if (!data[i][0]) continue;
-      photos.push({
-        id: data[i][0],
-        fileId: data[i][1],
-        title: data[i][2],
-        tags: data[i][3],
-        directUrl: data[i][4],
-        viewUrl: data[i][5],
-        createdAt: data[i][6]
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Noto Sans Lao', 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-xl bg-indigo-600 text-white text-sm font-medium shadow-xl"></div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+          <span>📸 ຄັງຮູບພາບ — ວົງວິໄລ ໃສສະທອນ</span>
+        </h1>
+        <p class="text-xs text-slate-400">Vongvilay Saisathone • วงวิไล ใสสะทอน • Photo Vault</p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input
+          id="search-box"
+          type="search"
+          placeholder="ຄົ້ນຫາຊື່ຮູບ ຫຼື Tag..."
+          class="px-3 py-1.5 text-sm rounded-xl bg-slate-800 border border-slate-700 text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-44 sm:w-64"
+        />
+        <button
+          id="btn-admin-toggle"
+          type="button"
+          class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition"
+        >
+          + ອັບໂຫຼດຮູບ (Admin)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Admin Upload Panel (Hidden by default) -->
+  <section id="admin-panel" class="hidden max-w-3xl w-full mx-auto px-4 pt-6">
+    <div class="rounded-2xl bg-slate-900 border border-indigo-500/40 p-5 sm:p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 class="font-bold text-base sm:text-lg text-indigo-400">ອັບໂຫຼດຮູບພາບໃໝ່ຂຶ້ນ Cloud</h2>
+        <button id="btn-close-admin" type="button" class="text-slate-400 hover:text-white text-sm">✕ ປິດ</button>
+      </div>
+
+      <form id="upload-form" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">ລະຫັດຜ່ານ Admin *</label>
+            <input
+              id="admin-pass"
+              type="password"
+              required
+              placeholder="ປ້ອນລະຫັດຜ່ານ..."
+              class="w-full px-3 py-2 text-sm rounded-xl bg-slate-800 border border-slate-700 text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">ເລືອກໄຟລ໌ຮູບພາບ *</label>
+            <input
+              id="file-input"
+              type="file"
+              accept="image/*"
+              required
+              class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">ຊື່ຮູບ / ຄຳອະທິບາຍ (ໃສ່ໄດ້ທັງ ລາວ, ໄທ, ຫວຽດນາມ, ອັງກິດ) *</label>
+          <input
+            id="photo-title"
+            type="text"
+            required
+            value="ວົງວິໄລ ໃສສະທອນ - Vongvilay Saisathone - วงวิไล ใสสะทอน"
+            class="w-full px-3 py-2 text-sm rounded-xl bg-slate-800 border border-slate-700 text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Tags / ໝວດໝູ່</label>
+          <input
+            id="photo-tags"
+            type="text"
+            placeholder="ເຊັ່ນ: profile, esp32, danang, champion"
+            value="profile, vongvilay, saisathone"
+            class="w-full px-3 py-2 text-sm rounded-xl bg-slate-800 border border-slate-700 text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+          />
+        </div>
+
+        <!-- Preview -->
+        <div id="preview-box" class="hidden flex items-center gap-4 p-3 rounded-xl bg-slate-800/60 border border-slate-700">
+          <img id="preview-img" src="" alt="Preview" class="w-20 h-20 object-cover rounded-lg" />
+          <div class="text-xs text-slate-300 space-y-1">
+            <p id="preview-name" class="font-semibold text-white"></p>
+            <p id="preview-size" class="text-slate-400"></p>
+          </div>
+        </div>
+
+        <button
+          id="btn-submit-upload"
+          type="submit"
+          class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition flex items-center justify-center gap-2"
+        >
+          <span>ອັບໂຫຼດຮູບດຽວນີ້</span>
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main Gallery Grid -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+    <div id="loading-state" class="text-center py-16 text-slate-400 text-sm">
+      ກຳລັງໂຫຼດຄັງຮູບພາບ...
+    </div>
+
+    <div id="empty-state" class="hidden text-center py-16 space-y-2">
+      <p class="text-slate-300 font-semibold">ຍັງບໍ່ມີຮູບພາບໃນຄັງ</p>
+      <p class="text-xs text-slate-500">ກົດປຸ່ມ "+ ອັບໂຫຼດຮູບ (Admin)" ດ້ານເທິງເພື່ອເພີ່ມຮູບທຳອິດ</p>
+    </div>
+
+    <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
+  </main>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+      <div class="p-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
+        <h3 id="lb-title" class="text-sm font-semibold text-white truncate"></h3>
+        <button id="btn-close-lb" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">✕ ປິດ</button>
+      </div>
+      <div class="bg-black flex items-center justify-center max-h-[70vh] overflow-hidden">
+        <img id="lb-img" src="" alt="" class="max-h-[70vh] w-auto object-contain" />
+      </div>
+      <div class="p-4 flex flex-wrap items-center justify-between gap-2 bg-slate-900">
+        <span id="lb-tags" class="text-xs text-indigo-400"></span>
+        <div class="flex items-center gap-2">
+          <button id="btn-lb-copy" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white">
+            ກັອບລິ້ງຮູບ (Direct URL)
+          </button>
+          <a id="lb-open-drive" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">
+            ເປີດໃນ Drive ↗
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-800 py-5 text-center text-xs text-slate-500">
+    ຄັງຮູບພາບສ່ວນຕົວ — ວົງວິໄລ ໃສສະທອນ (Vongvilay Saisathone • วงวิไล ใสสะทอน)
+  </footer>
+
+  <script>
+    // === ວາງ Web App URL ຈາກ Google Apps Script ບ່ອນນີ້ ===
+    const APPS_SCRIPT_URL = "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE";
+
+    let allPhotos = [];
+    let currentLbUrl = "";
+
+    const dom = {
+      toast: document.getElementById("toast"),
+      adminPanel: document.getElementById("admin-panel"),
+      btnAdminToggle: document.getElementById("btn-admin-toggle"),
+      btnCloseAdmin: document.getElementById("btn-close-admin"),
+      uploadForm: document.getElementById("upload-form"),
+      fileInput: document.getElementById("file-input"),
+      previewBox: document.getElementById("preview-box"),
+      previewImg: document.getElementById("preview-img"),
+      previewName: document.getElementById("preview-name"),
+      previewSize: document.getElementById("preview-size"),
+      btnSubmitUpload: document.getElementById("btn-submit-upload"),
+      searchBox: document.getElementById("search-box"),
+      loadingState: document.getElementById("loading-state"),
+      emptyState: document.getElementById("empty-state"),
+      galleryGrid: document.getElementById("gallery-grid"),
+      lightbox: document.getElementById("lightbox"),
+      lbTitle: document.getElementById("lb-title"),
+      lbImg: document.getElementById("lb-img"),
+      lbTags: document.getElementById("lb-tags"),
+      btnCloseLb: document.getElementById("btn-close-lb"),
+      btnLbCopy: document.getElementById("btn-lb-copy"),
+      lbOpenDrive: document.getElementById("lb-open-drive")
+    };
+
+    function showToast(msg) {
+      dom.toast.textContent = msg;
+      dom.toast.classList.remove("hidden");
+      setTimeout(() => dom.toast.classList.add("hidden"), 2800);
+    }
+
+    function copyToClipboard(text) {
+      navigator.clipboard.writeText(text).then(() => {
+        showToast("ກັອບປີ້ລິ້ງຮູບສຳເລັດແລ້ວ!");
       });
     }
-    return ContentService.createTextOutput(JSON.stringify({ status: "success", photos: photos.reverse() }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
 
-// ອັບໂຫຼດ ຫຼື ລຶບຮູບ (POST)
-function doPost(e) {
-  try {
-    const payload = JSON.parse(e.postData.contents);
-    if (payload.password !== ADMIN_PASSWORD) {
-      return ContentService.createTextOutput(JSON.stringify({ status: "error", message: "ລະຫັດຜ່ານ Admin ບໍ່ຖືກຕ້ອງ!" }))
-        .setMimeType(ContentService.MimeType.JSON);
+    // ບີບອັດຮູບກ່ອນອັບໂຫຼດເພື່ອໃຫ້ໄວ ແລະ ປະຢັດພື້ນທີ່
+    function compressImage(file, maxWidth = 1400, quality = 0.85) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL("image/jpeg", quality);
+            resolve({
+              base64Data: dataUrl.split(",")[1],
+              mimeType: "image/jpeg",
+              fileName: file.name.replace(/\.[^/.]+$/, "") + ".jpg"
+            });
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
     }
 
-    const sheet = getOrCreateSheet();
-
-    // ກໍລະນີລຶບຮູບ
-    if (payload.action === "delete") {
-      const data = sheet.getDataRange().getValues();
-      for (let i = 1; i < data.length; i++) {
-        if (String(data[i][0]) === String(payload.id)) {
-          try {
-            DriveApp.getFileById(data[i][1]).setTrashed(true);
-          } catch (err) {}
-          sheet.deleteRow(i + 1);
-          break;
-        }
+    async function fetchPhotos() {
+      if (APPS_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT")) {
+        dom.loadingState.textContent = "ກະລຸນາໃສ່ APPS_SCRIPT_URL ໃນໂຄ້ດກ່ອນເລີ່ມໃຊ້ງານ";
+        return;
       }
-      return ContentService.createTextOutput(JSON.stringify({ status: "success" }))
-        .setMimeType(ContentService.MimeType.JSON);
+      try {
+        const res = await fetch(APPS_SCRIPT_URL);
+        const data = await res.json();
+        dom.loadingState.classList.add("hidden");
+        if (data.status === "success") {
+          allPhotos = data.photos || [];
+          renderGallery(allPhotos);
+        }
+      } catch (err) {
+        dom.loadingState.textContent = "ໂຫຼດຂໍ້ມູນບໍ່ສຳເລັດ ກະລຸນາກວດສອບ URL";
+      }
     }
 
-    // ກໍລະນີອັບໂຫຼດຮູບໃໝ່
-    const folder = getOrCreateFolder();
-    const bytes = Utilities.base64Decode(payload.base64Data);
-    const blob = Utilities.newBlob(bytes, payload.mimeType, payload.fileName);
-    const file = folder.createFile(blob);
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    function renderGallery(list) {
+      dom.galleryGrid.innerHTML = "";
+      if (!list.length) {
+        dom.emptyState.classList.remove("hidden");
+        return;
+      }
+      dom.emptyState.classList.add("hidden");
 
-    const fileId = file.getId();
-    const directUrl = "https://drive.google.com/thumbnail?id=" + fileId + "&sz=w1200";
-    const viewUrl = "https://drive.google.com/file/d/" + fileId + "/view";
-    const id = Utilities.getUuid();
-    const createdAt = new Date().toISOString();
+      list.forEach((photo) => {
+        const card = document.createElement("div");
+        card.className = "group rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col justify-between hover:border-indigo-500/50 transition shadow";
+        card.innerHTML = `
+          <div>
+            <div class="aspect-square bg-slate-950 overflow-hidden cursor-pointer relative" data-open-lb="${photo.id}">
+              <img
+                src="${photo.directUrl}"
+                alt="${photo.title}"
+                title="${photo.title}"
+                loading="lazy"
+                class="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+              />
+            </div>
+            <div class="p-3.5 space-y-1">
+              <h3 class="text-sm font-semibold text-white line-clamp-2">${photo.title}</h3>
+              <p class="text-[11px] text-indigo-400 truncate">${photo.tags || ""}</p>
+            </div>
+          </div>
+          <div class="px-3.5 pb-3.5 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-copy-url="${photo.directUrl}"
+              class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600 text-xs font-medium text-slate-200 hover:text-white transition"
+            >
+              ກັອບລິ້ງຮູບ
+            </button>
+            <button
+              type="button"
+              data-delete-id="${photo.id}"
+              class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-xs text-rose-300 hover:text-white transition"
+              title="ລຶບຮູບ (Admin)"
+            >
+              ລຶບ
+            </button>
+          </div>
+        `;
+        dom.galleryGrid.appendChild(card);
+      });
 
-    sheet.appendRow([id, fileId, payload.title, payload.tags, directUrl, viewUrl, createdAt]);
+      // Bind card buttons
+      dom.galleryGrid.querySelectorAll("[data-copy-url]").forEach((btn) => {
+        btn.addEventListener("click", () => copyToClipboard(btn.getAttribute("data-copy-url")));
+      });
 
-    return ContentService.createTextOutput(JSON.stringify({
-      status: "success",
-      photo: { id, fileId, title: payload.title, tags: payload.tags, directUrl, viewUrl, createdAt }
-    })).setMimeType(ContentService.MimeType.JSON);
+      dom.galleryGrid.querySelectorAll("[data-open-lb]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const item = allPhotos.find((p) => String(p.id) === String(el.getAttribute("data-open-lb")));
+          if (!item) return;
+          dom.lbTitle.textContent = item.title;
+          dom.lbImg.src = item.directUrl;
+          dom.lbImg.alt = item.title;
+          dom.lbTags.textContent = item.tags || "";
+          dom.lbOpenDrive.href = item.viewUrl;
+          currentLbUrl = item.directUrl;
+          dom.lightbox.classList.remove("hidden");
+          dom.lightbox.classList.add("flex");
+        });
+      });
 
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
+      dom.galleryGrid.querySelectorAll("[data-delete-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const pass = prompt("ປ້ອນລະຫັດຜ່ານ Admin ເພື່ອຢືນຢັນການລຶບຮູບ:");
+          if (!pass) return;
+          const id = btn.getAttribute("data-delete-id");
+          showToast("ກຳລັງລຶບຮູບ...");
+          const res = await fetch(APPS_SCRIPT_URL, {
+            method: "POST",
+            body: JSON.stringify({ action: "delete", id, password: pass })
+          });
+          const result = await res.json();
+          if (result.status === "success") {
+            allPhotos = allPhotos.filter((p) => String(p.id) !== String(id));
+            renderGallery(allPhotos);
+            showToast("ລຶບຮູບສຳເລັດແລ້ວ");
+          } else {
+            showToast(result.message || "ລຶບບໍ່ສຳເລັດ");
+          }
+        });
+      });
+    }
+
+    // Event Listeners
+    dom.btnAdminToggle.addEventListener("click", () => dom.adminPanel.classList.toggle("hidden"));
+    dom.btnCloseAdmin.addEventListener("click", () => dom.adminPanel.classList.add("hidden"));
+
+    dom.fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      dom.previewBox.classList.remove("hidden");
+      dom.previewImg.src = URL.createObjectURL(file);
+      dom.previewName.textContent = file.name;
+      dom.previewSize.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+    });
+
+    dom.uploadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const file = dom.fileInput.files[0];
+      if (!file) return;
+
+      const password = document.getElementById("admin-pass").value;
+      const title = document.getElementById("photo-title").value;
+      const tags = document.getElementById("photo-tags").value;
+
+      dom.btnSubmitUpload.disabled = true;
+      dom.btnSubmitUpload.textContent = "ກຳລັງບີບອັດ ແລະ ອັບໂຫຼດ...";
+
+      try {
+        const compressed = await compressImage(file);
+        const res = await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "upload",
+            password,
+            title,
+            tags,
+            ...compressed
+          })
+        });
+        const result = await res.json();
+        if (result.status === "success") {
+          allPhotos.unshift(result.photo);
+          renderGallery(allPhotos);
+          dom.uploadForm.reset();
+          dom.previewBox.classList.add("hidden");
+          showToast("ອັບໂຫຼດຮູບສຳເລັດແລ້ວ!");
+        } else {
+          showToast(result.message || "ເກີດຂໍ້ຜິດພາດ");
+        }
+      } catch (err) {
+        showToast("ອັບໂຫຼດບໍ່ສຳເລັດ ກະລຸນາລອງໃໝ່");
+      } finally {
+        dom.btnSubmitUpload.disabled = false;
+        dom.btnSubmitUpload.textContent = "ອັບໂຫຼດຮູບດຽວນີ້";
+      }
+    });
+
+    dom.searchBox.addEventListener("input", (e) => {
+      const q = e.target.value.toLowerCase().trim();
+      const filtered = allPhotos.filter(
+        (p) => (p.title || "").toLowerCase().includes(q) || (p.tags || "").toLowerCase().includes(q)
+      );
+      renderGallery(filtered);
+    });
+
+    dom.btnCloseLb.addEventListener("click", () => {
+      dom.lightbox.classList.add("hidden");
+      dom.lightbox.classList.remove("flex");
+    });
+    dom.btnLbCopy.addEventListener("click", () => copyToClipboard(currentLbUrl));
+
+    fetchPhotos();
+  </script>
+</body>
+</html>
