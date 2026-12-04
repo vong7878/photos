@@ -179,8 +179,7 @@
   </footer>
 
   <script>
-    // === ວາງ Web App URL ຈາກ Google Apps Script ບ່ອນນີ້ ===
-    const APPS_SCRIPT_URL = "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxgAFAmy_Z8JumTWXwdfhxz3_J9qqw3SQ-P7_SAWVGq-W0hVmp-NHDloZ4INLWCABSv_w/exec";
 
     let allPhotos = [];
     let currentLbUrl = "";
@@ -239,7 +238,6 @@
       }
     }
 
-    // ບີບອັດຮູບກ່ອນອັບໂຫຼດເພື່ອໃຫ້ໄວ ແລະ ປະຢັດພື້ນທີ່
     function compressImage(file, maxWidth = 1400, quality = 0.85) {
       return new Promise((resolve) => {
         const reader = new FileReader();
@@ -271,10 +269,6 @@
     }
 
     async function fetchPhotos() {
-      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT")) {
-        dom.loadingState.textContent = "ກະລຸນາໃສ່ APPS_SCRIPT_URL ໃນໂຄ້ດກ່ອນເລີ່ມໃຊ້ງານ";
-        return;
-      }
       try {
         const res = await fetch(APPS_SCRIPT_URL, { method: "GET", redirect: "follow" });
         const data = await res.json();
@@ -395,10 +389,6 @@
 
     dom.uploadForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("YOUR_GOOGLE_APPS_SCRIPT")) {
-        showToast("ກະລຸນາໃສ່ APPS_SCRIPT_URL ກ່ອນອັບໂຫຼດ");
-        return;
-      }
       const file = dom.fileInput.files[0];
       if (!file) return;
 
