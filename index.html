@@ -1,0 +1,109 @@
+// === ຕັ້ງຄ່າລະບົບ ===
+const ADMIN_PASSWORD = "99922246"; // ລະຫັດຜ່ານ Admin ໃໝ່
+const FOLDER_NAME = "Vongvilay_Web_Photos"; // ຊື່ໂຟນເດີເກັບຮູບໃນ Google Drive
+const SHEET_NAME = "Photos";
+
+function getOrCreateFolder() {
+  const folders = DriveApp.getFoldersByName(FOLDER_NAME);
+  if (folders.hasNext()) return folders.next();
+  const folder = DriveApp.createFolder(FOLDER_NAME);
+  folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return folder;
+}
+
+function getOrCreateSheet() {
+  const props = PropertiesService.getScriptProperties();
+  let sheetId = props.getProperty("SHEET_ID");
+  let ss;
+  if (sheetId) {
+    ss = SpreadsheetApp.openById(sheetId);
+  } else {
+    ss = SpreadsheetApp.create("Vongvilay_Photo_Database");
+    props.setProperty("SHEET_ID", ss.getId());
+  }
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+    sheet.appendRow(["id", "fileId", "title", "tags", "directUrl", "viewUrl", "createdAt"]);
+  }
+  return sheet;
+}
+
+// ດຶງລາຍການຮູບທັງໝົດ (GET)
+function doGet(e) {
+  try {
+    const sheet = getOrCreateSheet();
+    const data = sheet.getDataRange().getValues();
+    const photos = [];
+    for (let i = 1; i < data.length; i++) {
+      if (!data[i][0]) continue;
+      photos.push({
+        id: data[i][0],
+        fileId: data[i][1],
+        title: data[i][2],
+        tags: data[i][3],
+        directUrl: data[i][4],
+        viewUrl: data[i][5],
+        createdAt: data[i][6]
+      });
+    }
+    return ContentService.createTextOutput(JSON.stringify({ status: "success", photos: photos.reverse() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+// ອັບໂຫຼດ ຫຼື ລຶບຮູບ (POST)
+function doPost(e) {
+  try {
+    const payload = JSON.parse(e.postData.contents);
+    if (payload.password !== ADMIN_PASSWORD) {
+      return ContentService.createTextOutput(JSON.stringify({ status: "error", message: "ລະຫັດຜ່ານ Admin ບໍ່ຖືກຕ້ອງ!" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const sheet = getOrCreateSheet();
+
+    // ກໍລະນີລຶບຮູບ
+    if (payload.action === "delete") {
+      const data = sheet.getDataRange().getValues();
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][0]) === String(payload.id)) {
+          try {
+            DriveApp.getFileById(data[i][1]).setTrashed(true);
+          } catch (err) {}
+          sheet.deleteRow(i + 1);
+          break;
+        }
+      }
+      return ContentService.createTextOutput(JSON.stringify({ status: "success" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // ກໍລະນີອັບໂຫຼດຮູບໃໝ່
+    const folder = getOrCreateFolder();
+    const bytes = Utilities.base64Decode(payload.base64Data);
+    const blob = Utilities.newBlob(bytes, payload.mimeType, payload.fileName);
+    const file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+    const fileId = file.getId();
+    const directUrl = "https://drive.google.com/thumbnail?id=" + fileId + "&sz=w1200";
+    const viewUrl = "https://drive.google.com/file/d/" + fileId + "/view";
+    const id = Utilities.getUuid();
+    const createdAt = new Date().toISOString();
+
+    sheet.appendRow([id, fileId, payload.title, payload.tags, directUrl, viewUrl, createdAt]);
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "success",
+      photo: { id, fileId, title: payload.title, tags: payload.tags, directUrl, viewUrl, createdAt }
+    })).setMimeType(ContentService.MimeType.JSON);
+
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
